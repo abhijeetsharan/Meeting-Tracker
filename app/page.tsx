@@ -1,65 +1,188 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useState } from "react";
 
 export default function Home() {
+  const [transcript, setTranscript] = useState("");
+  const [transcriptId, setTranscriptId] = useState<string | null>(null);
+  const [items, setItems] = useState<any[]>([]);
+  const [filter, setFilter] = useState("all");
+  const [history, setHistory] = useState<any[]>([]);
+
+  // Fetch last 5 transcripts
+  useEffect(() => {
+    fetch("/api/history")
+      .then((res) => res.json())
+      .then(setHistory);
+  }, []);
+
+  const extract = async () => {
+    const res = await fetch("/api/extract", {
+      method: "POST",
+      body: JSON.stringify({ transcript }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) return alert(data.error);
+
+    setItems(Array.isArray(data.items) ? data.items : []);
+    setTranscriptId(data.transcriptId);
+
+    fetchHistory();
+  };
+
+  const fetchHistory = async () => {
+    const res = await fetch("/api/history");
+    const data = await res.json();
+    setHistory(data);
+  };
+
+  const toggleDone = async (item: any) => {
+    const updated = await fetch("/api/items", {
+      method: "PATCH",
+      body: JSON.stringify({
+        id: item.id,
+        status: item.status === "open" ? "done" : "open",
+      }),
+    }).then((res) => res.json());
+
+    setItems((prev) =>
+      prev.map((i) => (i.id === updated.id ? updated : i))
+    );
+  };
+
+  const deleteItem = async (id: string) => {
+    await fetch("/api/items", {
+      method: "DELETE",
+      body: JSON.stringify({ id }),
+    });
+
+    setItems((prev) => prev.filter((i) => i.id !== id));
+  };
+
+  const addItem = async () => {
+    if (!transcriptId) return;
+
+    const newItem = await fetch("/api/items", {
+      method: "POST",
+      body: JSON.stringify({
+        transcript_id: transcriptId,
+        task: "New Task",
+        owner: null,
+        due_date: null,
+        status: "open",
+        tags: [],
+      }),
+    }).then((res) => res.json());
+
+    setItems((prev) => [...prev, newItem]);
+  };
+
+  const filteredItems =
+    Array.isArray(items)
+      ? filter === "all"
+        ? items
+        : items.filter((i) => i.status === filter)
+      : [];
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="p-8 max-w-5xl mx-auto flex gap-6">
+
+      {/* LEFT PANEL */}
+      <div className="flex-1 space-y-4">
+        <h1 className="text-2xl font-bold">Meeting Action Tracker</h1>
+
+        <textarea
+          className="w-full border p-3 rounded"
+          rows={5}
+          value={transcript}
+          onChange={(e) => setTranscript(e.target.value)}
+          placeholder="Paste transcript..."
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+
+        <button
+          onClick={extract}
+          className="bg-black text-white px-4 py-2 rounded cursor-pointer"
+        >
+          Extract Action Items
+        </button>
+
+        <div className="flex gap-3 mt-4">
+          {["all", "open", "done"].map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`px-3 py-1 border rounded ${
+                filter === f ? "bg-black text-white" : ""
+              }`}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              {f}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={addItem}
+          className="mt-2 bg-green-600 text-white px-3 py-1 rounded"
+        >
+          + Add Task
+        </button>
+
+        {filteredItems.map((item) => (
+          <div
+            key={item.id}
+            className="border p-3 rounded flex justify-between items-center"
+          >
+            <div>
+              <input
+                type="checkbox"
+                checked={item.status === "done"}
+                onChange={() => toggleDone(item)}
+              />
+              <span
+                className={`ml-2 ${
+                  item.status === "done" ? "line-through" : ""
+                }`}
+              >
+                {item.task}
+              </span>
+              <div className="text-sm text-gray-500">
+                Owner: {item.owner || "—"} | Due: {item.due_date || "—"}
+              </div>
+            </div>
+
+            <button
+              onClick={() => deleteItem(item.id)}
+              className="text-red-600"
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+              Delete
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* RIGHT PANEL – HISTORY */}
+      <div className="w-72 border-l pl-4">
+        <h2 className="font-semibold mb-2">Recent Transcripts</h2>
+
+        {history.map((h: any) => (
+          <div
+            key={h.id}
+            className="text-sm border-b py-2 cursor-pointer"
+            onClick={async () => {
+              setTranscript(h.content);
+              setTranscriptId(h.id);
+              const res = await fetch(
+                `/api/items?transcriptId=${h.id}`
+              );
+              const data = await res.json();
+              setItems(Array.isArray(data) ? data : []);
+            }}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            {h.content.slice(0, 60)}...
+          </div>
+        ))}
+      </div>
+    </main>
   );
 }
